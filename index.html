@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>10以內加法 3D 積木樂園</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- 載入圓體中文字型與數字字型 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        /* 自定義字型與兒童友善 3D 按鈕特效 */
+        body {
+            font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            background: linear-gradient(180deg, #60A5FA 0%, #BAE6FD 100%);
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            touch-action: none;
+        }
+
+        /* 3D 糖果立體按鈕樣式 */
+        .btn-3d {
+            transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.2s;
+            position: relative;
+            border-radius: 1.5rem;
+            font-weight: 900;
+        }
+        .btn-3d:active:not(:disabled) {
+            transform: translateY(6px);
+        }
+
+        .btn-blue {
+            background: linear-gradient(180deg, #38BDF8 0%, #0284C7 100%);
+            box-shadow: 0 7px 0 #0369A1, 0 12px 20px rgba(2, 132, 199, 0.35);
+            color: white;
+        }
+        .btn-blue:active:not(:disabled) {
+            box-shadow: 0 1px 0 #0369A1, 0 4px 10px rgba(2, 132, 199, 0.35);
+        }
+
+        .btn-green {
+            background: linear-gradient(180deg, #4ADE80 0%, #16A34A 100%);
+            box-shadow: 0 7px 0 #15803D, 0 12px 20px rgba(22, 163, 74, 0.35);
+            color: white;
+        }
+        .btn-green:active:not(:disabled) {
+            box-shadow: 0 1px 0 #15803D, 0 4px 10px rgba(22, 163, 74, 0.35);
+        }
+
+        .btn-yellow {
+            background: linear-gradient(180deg, #FACC15 0%, #EAB308 100%);
+            box-shadow: 0 7px 0 #CA8A04, 0 12px 20px rgba(202, 138, 4, 0.35);
+            color: #713F12;
+        }
+        .btn-yellow:active:not(:disabled) {
+            box-shadow: 0 1px 0 #CA8A04, 0 4px 10px rgba(202, 138, 4, 0.35);
+        }
+
+        .btn-orange {
+            background: linear-gradient(180deg, #FB923C 0%, #EA580C 100%);
+            box-shadow: 0 7px 0 #C2410C, 0 12px 20px rgba(234, 88, 12, 0.35);
+            color: white;
+        }
+        .btn-orange:active:not(:disabled) {
+            box-shadow: 0 1px 0 #C2410C, 0 4px 10px rgba(234, 88, 12, 0.35);
+        }
+
+        .btn-purple {
+            background: linear-gradient(180deg, #C084FC 0%, #9333EA 100%);
+            box-shadow: 0 7px 0 #7E22CE, 0 12px 20px rgba(147, 51, 234, 0.35);
+            color: white;
+        }
+        .btn-purple:active:not(:disabled) {
+            box-shadow: 0 1px 0 #7E22CE, 0 4px 10px rgba(147, 51, 234, 0.35);
+        }
+
+        /* 答錯輕微搖晃動畫 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px) rotate(-3deg); }
+            40% { transform: translateX(8px) rotate(3deg); }
+            60% { transform: translateX(-6px) rotate(-2deg); }
+            80% { transform: translateX(6px) rotate(2deg); }
+        }
+        .animate-shake {
+            animation: shake 0.45s ease-in-out;
+        }
+
+        /* 答對彈跳放大動畫 */
+        @keyframes popSuccess {
+            0% { transform: scale(1); }
+            40% { transform: scale(1.18); }
+            70% { transform: scale(0.95); }
+            100% { transform: scale(1); }
+        }
+        .animate-pop {
+            animation: popSuccess 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        /* 浮動動畫 */
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        .animate-float {
+            animation: floatSlow 3s ease-in-out infinite;
+        }
+
+        /* 毛玻璃卡片 */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 4px solid rgba(255, 255, 255, 0.95);
+            box-shadow: 0 16px 35px rgba(15, 23, 42, 0.15);
+        }
+    </style>
+</head>
+<body class="w-screen h-screen overflow-hidden">
+
+    <!-- 3D 畫布容器 -->
+    <div id="canvas-container"></div>
+
+    <!-- UI 覆蓋層 (pointer-events-none 讓空白處可拖曳旋轉 3D 鏡頭) -->
+    <div id="ui-layer" class="relative z-10 w-full h-full flex flex-col justify-between p-3 sm:p-5 pointer-events-none">
+        
+        <!-- 頂部狀態列 -->
+        <header class="w-full max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2 pointer-events-auto">
+            <!-- 左側：題號進度與分數 -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <div class="glass-panel px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl flex items-center gap-2">
+                    <span class="text-xl sm:text-2xl">🚩</span>
+                    <div>
+                        <div class="text-[10px] sm:text-xs font-bold text-slate-400 leading-none">題目進度</div>
+                        <div class="text-base sm:text-xl font-black text-slate-700"><span id="question-num">1</span> / 10</div>
+                    </div>
+                </div>
+
+                <div class="glass-panel px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl flex items-center gap-2">
+                    <span class="text-xl sm:text-2xl">⭐</span>
+                    <div>
+                        <div class="text-[10px] sm:text-xs font-bold text-slate-400 leading-none">獲得星星</div>
+                        <div id="score-display" class="text-base sm:text-xl font-black text-amber-500">0</div>
+                    </div>
+                </div>
+
+                <div id="combo-badge" class="hidden glass-panel px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl items-center gap-1.5 bg-orange-50/95 border-orange-300">
+                    <span class="text-lg sm:text-xl">🔥</span>
+                    <span class="text-sm sm:text-lg font-black text-orange-500"><span id="combo-count">2</span> 連勝!</span>
+                </div>
+            </div>
+
+            <!-- 右側：功能控制區（難度切換、物件造型、音效開關） -->
+            <div class="flex items-center gap-2">
+                <!-- 物件造型切換 -->
+                <button id="theme-toggle-btn" title="切換積木/蘋果造型" class="glass-panel px-3 py-2 rounded-2xl text-sm sm:text-base font-bold text-slate-700 hover:bg-white active:scale-95 transition flex items-center gap-1 cursor-pointer">
+                    <span id="theme-icon">🧱</span>
+                    <span class="hidden md:inline" id="theme-label">積木</span>
+                </button>
+
+                <!-- 難度切換 -->
+                <button id="mode-toggle-btn" class="glass-panel px-3 py-2 rounded-2xl text-xs sm:text-sm font-black text-sky-600 hover:bg-white active:scale-95 transition cursor-pointer">
+                    難度：<span id="mode-label">10以內和</span>
+                </button>
+
+                <!-- 音效與語音開關 -->
+                <button id="sound-toggle-btn" title="開啟/關閉音效" class="glass-panel w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center text-lg sm:text-xl hover:bg-white active:scale-95 transition cursor-pointer">
+                    🔊
+                </button>
+            </div>
+        </header>
+
+        <!-- 中央上方：算式看板與「數一數提示」 (遊戲進行中顯示) -->
+        <div id="math-board-container" class="hidden w-full max-w-xl mx-auto flex flex-col items-center mt-1 sm:mt-2 pointer-events-auto">
+            <div id="math-card" class="glass-panel px-6 py-3 sm:px-10 sm:py-4 rounded-3xl flex flex-col items-center relative">
+                <!-- 算式本體 -->
+                <div class="flex items-center justify-center gap-3 sm:gap-5 text-4xl sm:text-6xl font-black tracking-wider">
+                    <span id="num-a" class="text-rose-500 drop-shadow-sm">3</span>
+                    <span class="text-slate-400">+</span>
+                    <span id="num-b" class="text-sky-500 drop-shadow-sm">4</span>
+                    <span class="text-slate-400">=</span>
+                    <span id="answer-slot" class="w-14 h-14 sm:w-20 sm:h-20 rounded-2xl bg-amber-100 border-4 border-dashed border-amber-400 text-amber-500 flex items-center justify-center">?</span>
+                </div>
+
+                <!-- 數一數提示按鈕與報數顯示 -->
+                <div class="mt-2.5 flex items-center gap-3">
+                    <button id="count-hint-btn" class="btn-3d btn-yellow px-4 py-1.5 text-sm sm:text-base flex items-center gap-1.5 cursor-pointer">
+                        <span>👆</span>
+                        <span>數一數提示</span>
+                    </button>
+                    <div id="counting-bubble" class="hidden px-3 py-1 rounded-full bg-emerald-500 text-white font-black text-sm sm:text-base shadow-md">
+                        現在數到：<span id="current-count-num">1</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 鼓勵訊息提示條 -->
+            <div id="feedback-toast" class="mt-2 h-8 flex items-center justify-center">
+                <span id="feedback-text" class="px-4 py-1 rounded-full text-sm sm:text-base font-bold text-white bg-slate-800/70 backdrop-blur-sm opacity-0 transition-opacity duration-200">
+                    加油！再試一次看看喔～
+                </span>
+            </div>
+        </div>
+
+        <!-- 底部：答案選項區 (遊戲進行中顯示) -->
+        <footer id="answer-controls" class="hidden w-full max-w-2xl mx-auto mb-2 sm:mb-4 pointer-events-auto">
+            <div class="text-center text-white font-bold text-xs sm:text-sm mb-2 drop-shadow">
+                💡 點選下方數字按鈕，或直接按鍵盤數字鍵！拖曳畫面可旋轉 3D 樂園
+            </div>
+            <div id="options-grid" class="grid grid-cols-4 gap-3 sm:gap-5 px-2">
+                <!-- 4 個大顆 3D 選項按鈕將由 JS 動態生成 -->
+            </div>
+        </footer>
+    </div>
+
+    <!-- ==================== 開始畫面覆蓋層 ==================== -->
+    <div id="start-screen" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-sky-900/30 backdrop-blur-xs">
+        <div class="glass-panel max-w-md w-full p-6 sm:p-8 rounded-[2.5rem] text-center animate-float">
+            <div class="text-5xl sm:text-6xl mb-2">🏝️🧱🍎</div>
+            <h1 class="text-3xl sm:text-4xl font-black text-slate-800 tracking-tight mb-2">
+                加法 3D 積木樂園
+            </h1>
+            <p class="text-slate-600 font-medium text-sm sm:text-base mb-6">
+                數一數左右兩邊的可愛 3D 積木與蘋果，<br>找出加起來一共有幾個吧！
+            </p>
+
+            <!-- 開始前難度選擇 -->
+            <div class="bg-sky-50/90 p-3 rounded-2xl mb-6 border-2 border-sky-200">
+                <div class="text-xs font-bold text-sky-700 mb-2">選擇練習難度</div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="start-mode-10" class="py-2 px-3 rounded-xl font-black text-sm bg-sky-500 text-white shadow cursor-pointer transition">
+                        🌟 10 以內和 (基礎)
+                    </button>
+                    <button id="start-mode-20" class="py-2 px-3 rounded-xl font-bold text-sm bg-white text-slate-600 hover:bg-sky-100 cursor-pointer transition">
+                        🚀 20 以內和 (進階)
+                    </button>
+                </div>
+            </div>
+
+            <button id="start-game-btn" class="btn-3d btn-green w-full py-4 text-2xl sm:text-3xl tracking-wider cursor-pointer">
+                開始冒險 ▶
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== 過關結算畫面覆蓋層 ==================== -->
+    <div id="end-screen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-indigo-950/40 backdrop-blur-sm">
+        <div class="glass-panel max-w-md w-full p-6 sm:p-8 rounded-[2.5rem] text-center">
+            <div class="text-6xl sm:text-7xl mb-2 animate-bounce">🏆</div>
+            <h2 class="text-3xl sm:text-4xl font-black text-slate-800 mb-1">太棒了！闖關成功！</h2>
+            <p class="text-slate-500 font-bold text-sm sm:text-base mb-5">你完成了 10 題 3D 加法挑戰！</p>
+
+            <!-- 星星評價 -->
+            <div id="final-stars" class="flex justify-center gap-2 text-4xl sm:text-5xl mb-5">
+                <span>⭐</span><span>⭐</span><span>⭐</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 bg-amber-50/90 p-4 rounded-2xl border-2 border-amber-200 mb-6">
+                <div>
+                    <div class="text-xs font-bold text-amber-700">總獲得星星</div>
+                    <div id="final-score" class="text-2xl sm:text-3xl font-black text-amber-500">100</div>
+                </div>
+                <div>
+                    <div class="text-xs font-bold text-orange-700">最高連勝</div>
+                    <div id="final-max-combo" class="text-2xl sm:text-3xl font-black text-orange-500">10</div>
+                </div>
+            </div>
+
+            <button id="restart-game-btn" class="btn-3d btn-orange w-full py-4 text-xl sm:text-2xl cursor-pointer">
+                再玩一輪 🔄
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * 1. Web Audio API 音效與語音報數系統
+         * ==========================================
+         */
+        class SoundManager {
+            constructor() {
+                this.enabled = true;
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            // 播放清脆音符
+            playTone(freq, type = 'sine', duration = 0.2, startTime = 0, vol = 0.25) {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime + startTime);
+
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime + startTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + startTime + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start(this.ctx.currentTime + startTime);
+                osc.stop(this.ctx.currentTime + startTime + duration);
+            }
+
+            // 按鈕點擊 / 積木彈出音效
+            playPop(pitchOffset = 0) {
+                this.playTone(440 + pitchOffset * 35, 'triangle', 0.14, 0, 0.2);
+            }
+
+            // 數數音效（音高隨數字上升）
+            playCount(num) {
+                const scale = [523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 987.77, 1046.50, 1174.66, 1318.51];
+                const freq = scale[(num - 1) % scale.length];
+                this.playTone(freq, 'sine', 0.22, 0, 0.28);
+                this.speak(String(num));
+            }
+
+            // 答對歡快和弦音效
+            playSuccess() {
+                this.playTone(523.25, 'triangle', 0.25, 0.00, 0.28); // C5
+                this.playTone(659.25, 'triangle', 0.25, 0.08, 0.28); // E5
+                this.playTone(783.99, 'triangle', 0.25, 0.16, 0.28); // G5
+                this.playTone(1046.50, 'sine', 0.45, 0.24, 0.32);    // C6
+            }
+
+            // 答錯柔和提示音（不刺耳）
+            playGentleWrong() {
+                this.playTone(311.13, 'sine', 0.2, 0.0, 0.2);
+                this.playTone(277.18, 'sine', 0.28, 0.15, 0.2);
+            }
+
+            // 過關大勝利號角
+            playVictory() {
+                const notes = [523.25, 523.25, 523.25, 659.25, 783.99, 659.25, 1046.50];
+                const times = [0, 0.12, 0.24, 0.36, 0.52, 0.68, 0.85];
+                const durs  = [0.1, 0.1, 0.1, 0.14, 0.14, 0.14, 0.6];
+                notes.forEach((f, i) => {
+                    this.playTone(f, 'triangle', durs[i], times[i], 0.3);
+                });
+            }
+
+            // 中文語音朗讀輔助（若瀏覽器支援）
+            speak(text) {
+                if (!this.enabled || !('speechSynthesis' in window)) return;
+                try {
+                    window.speechSynthesis.cancel();
+                    const utter = new SpeechSynthesisUtterance(text);
+                    utter.lang = 'zh-TW';
+                    utter.rate = 1.15;
+                    utter.pitch = 1.2;
+                    window.speechSynthesis.speak(utter);
+                } catch (e) {
+                    // 忽略不支援語音的環境錯誤
+                }
+            }
+        }
+
+        const sound = new SoundManager();
+
+        /**
+         * ==========================================
+         * 2. Three.js 3D 積木樂園場景與動畫引擎
+         * ==========================================
+         */
+        class Game3DWorld {
+            constructor(containerId) {
+                this.container = document.getElementById(containerId);
+                this.scene = new THREE.Scene();
+                
+                // 設定相機
+                this.camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+                this.camera.position.set(0, 7.2, 13.5);
+                this.camera.lookAt(0, 0.8, 0);
+
+                // 設定渲染器
+                this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.container.appendChild(this.renderer.domElement);
+
+                // 遊戲 3D 物件群組
+                this.leftGroup = new THREE.Group();
+                this.rightGroup = new THREE.Group();
+                this.scene.add(this.leftGroup);
+                this.scene.add(this.rightGroup);
+
+                this.itemMeshes = [];   // 儲存當前回合的所有 3D 數量物件
+                this.clouds = [];       // 飄浮白雲
+                this.particles = [];    // 慶祝彩帶/星星粒子
+                this.trophyGroup = null;
+
+                // 狀態與鏡頭控制
+                this.theme = 'block';   // 'block' (積木) 或 'apple' (蘋果)
+                this.isMerging = false;
+                this.mergeProgress = 0;
+                this.cameraAngleY = 0;
+                this.targetCameraAngleY = 0;
+                this.isDragging = false;
+                this.prevMouseX = 0;
+
+                this.setupLights();
+                this.buildEnvironment();
+                this.setupCameraControls();
+                this.bindResize();
+            }
+
+            setupLights() {
+                // 柔和環境光
+                const ambientLight = new THREE.HemisphereLight(0xffffff, 0x86efac, 0.75);
+                this.scene.add(ambientLight);
+
+                // 主太陽光（帶陰影）
+                const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.85);
+                dirLight.position.set(8, 16, 10);
+                dirLight.castShadow = true;
+                dirLight.shadow.mapSize.width = 1024;
+                dirLight.shadow.mapSize.height = 1024;
+                dirLight.shadow.camera.near = 1;
+                dirLight.shadow.camera.far = 40;
+                const d = 11;
+                dirLight.shadow.camera.left = -d;
+                dirLight.shadow.camera.right = d;
+                dirLight.shadow.camera.top = d;
+                dirLight.shadow.camera.bottom = -d;
+                this.scene.add(dirLight);
+            }
+
+            buildEnvironment() {
+                // 1. 中央主漂浮草地島嶼
+                const islandGroup = new THREE.Group();
+
+                // 綠草地頂層
+                const grassGeo = new THREE.CylinderGeometry(7.2, 6.8, 0.9, 36);
+                const grassMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.7 });
+                const grassMesh = new THREE.Mesh(grassGeo, grassMat);
+                grassMesh.position.y = -0.45;
+                grassMesh.receiveShadow = true;
+                islandGroup.add(grassMesh);
+
+                // 泥土底座
+                const dirtGeo = new THREE.CylinderGeometry(6.7, 3.2, 2.2, 36);
+                const dirtMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.9 });
+                const dirtMesh = new THREE.Mesh(dirtGeo, dirtMat);
+                dirtMesh.position.y = -2.0;
+                islandGroup.add(dirtMesh);
+
+                // 左側展示圓盤（粉紅糖果色）
+                const leftPadGeo = new THREE.CylinderGeometry(2.5, 2.7, 0.25, 32);
+                const leftPadMat = new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.5 });
+                const leftPad = new THREE.Mesh(leftPadGeo, leftPadMat);
+                leftPad.position.set(-3.3, 0.12, 0.5);
+                leftPad.receiveShadow = true;
+                islandGroup.add(leftPad);
+
+                // 右側展示圓盤（天藍糖果色）
+                const rightPadGeo = new THREE.CylinderGeometry(2.5, 2.7, 0.25, 32);
+                const rightPadMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.5 });
+                const rightPad = new THREE.Mesh(rightPadGeo, rightPadMat);
+                rightPad.position.set(3.3, 0.12, 0.5);
+                rightPad.receiveShadow = true;
+                islandGroup.add(rightPad);
+
+                // 中央立體「+」號積木裝飾
+                const plusMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3 });
+                const plusH = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.3, 0.35), plusMat);
+                const plusV = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.3, 1.1), plusMat);
+                plusH.position.set(0, 0.15, 0.5);
+                plusV.position.set(0, 0.15, 0.5);
+                plusH.castShadow = true;
+                plusV.castShadow = true;
+                islandGroup.add(plusH, plusV);
+
+                // 2. 島嶼邊緣小樹與小花裝飾
+                this.addTree(islandGroup, -5.6, 0, -2.5, 0.9);
+                this.addTree(islandGroup, 5.5, 0, -2.8, 1.1);
+                this.addTree(islandGroup, -4.8, 0, 3.6, 0.75);
+                this.addTree(islandGroup, 5.0, 0, 3.4, 0.85);
+
+                this.scene.add(islandGroup);
+
+                // 3. 天空可愛立體雲朵
+                this.createCloud(-8, 6.5, -6, 1.1);
+                this.createCloud(8.5, 7.2, -7, 1.3);
+                this.createCloud(0, 8.2, -9, 1.0);
+                this.createCloud(-10, 4.5, -2, 0.8);
+                this.createCloud(10.5, 5.0, -3, 0.9);
+            }
+
+            addTree(parent, x, y, z, scale = 1) {
+                const tree = new THREE.Group();
+                const trunk = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.2, 0.3, 1.0, 12),
+                    new THREE.MeshStandardMaterial({ color: 0x92400e })
+                );
+                trunk.position.y = 0.5;
+                trunk.castShadow = true;
+
+                const leavesMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.6 });
+                const l1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 1), leavesMat);
+                l1.position.y = 1.4;
+                l1.castShadow = true;
+
+                const l2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.6, 1), leavesMat);
+                l2.position.set(0.3, 1.9, 0.2);
+                l2.castShadow = true;
+
+                tree.add(trunk, l1, l2);
+                tree.position.set(x, y, z);
+                tree.scale.setScalar(scale);
+                parent.add(tree);
+            }
+
+            createCloud(x, y, z, scale = 1) {
+                const cloud = new THREE.Group();
+                const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+                const geo = new THREE.SphereGeometry(1, 16, 16);
+
+                const p1 = new THREE.Mesh(geo, mat);
+                const p2 = new THREE.Mesh(geo, mat);
+                p2.position.set(1.1, -0.15, 0);
+                p2.scale.setScalar(0.8);
+                const p3 = new THREE.Mesh(geo, mat);
+                p3.position.set(-1.1, -0.2, 0.1);
+                p3.scale.setScalar(0.75);
+                const p4 = new THREE.Mesh(geo, mat);
+                p4.position.set(0.4, 0.4, -0.2);
+                p4.scale.setScalar(0.7);
+
+                cloud.add(p1, p2, p3, p4);
+                cloud.position.set(x, y, z);
+                cloud.scale.setScalar(scale);
+                this.scene.add(cloud);
+                this.clouds.push({ mesh: cloud, speed: 0.004 + Math.random() * 0.004 });
+            }
+
+            // 建立單個可愛 3D 積木或蘋果
+            createCountItem(side, index) {
+                const group = new THREE.Group();
+
+                if (this.theme === 'block') {
+                    // 樂高風格凸點積木
+                    const colors = side === 'left' 
+                        ? [0xf43f5e, 0xfb7185, 0xf97316, 0xec4899] 
+                        : [0x0ea5e9, 0x38bdf8, 0x6366f1, 0x14b8a6];
+                    const color = colors[index % colors.length];
+                    const mat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.35, metalness: 0.05 });
+
+                    const box = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.75, 0.85), mat);
+                    box.position.y = 0.375;
+                    box.castShadow = true;
+                    box.receiveShadow = true;
+                    group.add(box);
+
+                    // 頂部 4 個小凸點
+                    const studGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.14, 12);
+                    const offsets = [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]];
+                    offsets.forEach(([ox, oz]) => {
+                        const stud = new THREE.Mesh(studGeo, mat);
+                        stud.position.set(ox, 0.8, oz);
+                        stud.castShadow = true;
+                        group.add(stud);
+                    });
+                } else {
+                    // 可愛紅蘋果 / 青蘋果
+                    const appleColor = side === 'left' ? 0xef4444 : 0x22c55e;
+                    const bodyMat = new THREE.MeshStandardMaterial({ color: appleColor, roughness: 0.3 });
+                    const body = new THREE.Mesh(new THREE.SphereGeometry(0.46, 20, 20), bodyMat);
+                    body.scale.set(1.05, 0.92, 1.05);
+                    body.position.y = 0.42;
+                    body.castShadow = true;
+                    group.add(body);
+
+                    // 蒂頭
+                    const stem = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.04, 0.05, 0.25, 8),
+                        new THREE.MeshStandardMaterial({ color: 0x78350f })
+                    );
+                    stem.position.y = 0.88;
+                    group.add(stem);
+
+                    // 小綠葉
+                    const leaf = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.15, 10, 10),
+                        new THREE.MeshStandardMaterial({ color: 0x84cc16 })
+                    );
+                    leaf.scale.set(1.4, 0.4, 0.8);
+                    leaf.position.set(0.16, 0.9, 0);
+                    leaf.rotation.z = 0.4;
+                    group.add(leaf);
+                }
+
+                return group;
+            }
+
+            // 計算圓盤上的網格排列座標（最多支援 10 個整齊排列）
+            getGridPosition(centerX, centerZ, index, total) {
+                const cols = total <= 4 ? 2 : (total <= 6 ? 3 : 4);
+                const row = Math.floor(index / cols);
+                const col = index % cols;
+                const itemsInThisRow = Math.min(cols, total - row * cols);
+                const totalRows = Math.ceil(total / cols);
+
+                const spacingX = 1.05;
+                const spacingZ = 1.05;
+
+                const offsetX = (col - (itemsInThisRow - 1) / 2) * spacingX;
+                const offsetZ = (row - (totalRows - 1) / 2) * spacingZ;
+
+                return new THREE.Vector3(centerX + offsetX, 0.25, centerZ + offsetZ);
+            }
+
+            // 清除場上數量物件
+            clearItems() {
+                this.itemMeshes.forEach(item => {
+                    this.scene.remove(item.mesh);
+                });
+                this.itemMeshes = [];
+                this.isMerging = false;
+                this.mergeProgress = 0;
+            }
+
+            // 根據題目 a + b 生成兩側 3D 物件並帶彈跳進場動畫
+            spawnQuestionItems(numA, numB) {
+                this.clearItems();
+
+                // 生成左側物件
+                for (let i = 0; i < numA; i++) {
+                    const mesh = this.createCountItem('left', i);
+                    const targetPos = this.getGridPosition(-3.3, 0.5, i, numA);
+                    mesh.position.copy(targetPos);
+                    mesh.scale.set(0.01, 0.01, 0.01);
+                    this.scene.add(mesh);
+
+                    this.itemMeshes.push({
+                        mesh,
+                        side: 'left',
+                        basePos: targetPos.clone(),
+                        mergeTargetPos: new THREE.Vector3(),
+                        spawnDelay: i * 0.06,
+                        spawnProgress: 0,
+                        highlightTimer: 0
+                    });
+                }
+
+                // 生成右側物件
+                for (let i = 0; i < numB; i++) {
+                    const mesh = this.createCountItem('right', i);
+                    const targetPos = this.getGridPosition(3.3, 0.5, i, numB);
+                    mesh.position.copy(targetPos);
+                    mesh.scale.set(0.01, 0.01, 0.01);
+                    this.scene.add(mesh);
+
+                    this.itemMeshes.push({
+                        mesh,
+                        side: 'right',
+                        basePos: targetPos.clone(),
+                        mergeTargetPos: new THREE.Vector3(),
+                        spawnDelay: (numA + i) * 0.06,
+                        spawnProgress: 0,
+                        highlightTimer: 0
+                    });
+                }
+            }
+
+            // 觸發「數一數」單個物件彈跳發光
+            highlightItem(index) {
+                if (this.itemMeshes[index]) {
+                    this.itemMeshes[index].highlightTimer = 1.0;
+                }
+            }
+
+            // 答對時：所有物件飛向中央合併慶祝 + 噴發彩帶粒子
+            triggerMergeCelebration() {
+                this.isMerging = true;
+                this.mergeProgress = 0;
+
+                const total = this.itemMeshes.length;
+                this.itemMeshes.forEach((item, idx) => {
+                    // 在中央排成圓環或雙層塔狀
+                    const angle = (idx / total) * Math.PI * 2;
+                    const radius = total <= 6 ? 1.1 : 1.5;
+                    const yOffset = idx >= 10 ? 1.1 : 0.35;
+                    item.mergeTargetPos.set(
+                        Math.cos(angle) * radius,
+                        yOffset,
+                        0.5 + Math.sin(angle) * radius
+                    );
+                });
+
+                this.spawnConfetti(0, 2.2, 0.5);
+            }
+
+            // 噴發 3D 彩色紙片/星星粒子
+            spawnConfetti(x, y, z) {
+                const colors = [0xf43f5e, 0xfacc15, 0x4ade80, 0x38bdf8, 0xc084fc, 0xfb923c];
+                const geo = new THREE.BoxGeometry(0.22, 0.22, 0.05);
+
+                for (let i = 0; i < 55; i++) {
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: colors[i % colors.length],
+                        roughness: 0.4
+                    });
+                    const mesh = new THREE.Mesh(geo, mat);
+                    mesh.position.set(x, y, z);
+
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = 0.08 + Math.random() * 0.16;
+                    const vel = new THREE.Vector3(
+                        Math.cos(angle) * speed,
+                        0.18 + Math.random() * 0.22,
+                        Math.sin(angle) * speed
+                    );
+
+                    this.scene.add(mesh);
+                    this.particles.push({
+                        mesh,
+                        vel,
+                        rotSpeed: new THREE.Vector3(
+                            (Math.random() - 0.5) * 0.25,
+                            (Math.random() - 0.5) * 0.25,
+                            (Math.random() - 0.5) * 0.25
+                        ),
+                        life: 1.0
+                    });
+                }
+            }
+
+            // 鏡頭水平拖曳互動
+            setupCameraControls() {
+                const dom = this.renderer.domElement;
+
+                const onDown = (clientX) => {
+                    this.isDragging = true;
+                    this.prevMouseX = clientX;
+                };
+
+                const onMove = (clientX) => {
+                    if (!this.isDragging) return;
+                    const deltaX = clientX - this.prevMouseX;
+                    this.prevMouseX = clientX;
+                    this.targetCameraAngleY -= deltaX * 0.006;
+                    // 限制旋轉角度避免轉到背面看不清楚
+                    this.targetCameraAngleY = Math.max(-0.65, Math.min(0.65, this.targetCameraAngleY));
+                };
+
+                const onUp = () => {
+                    this.isDragging = false;
+                };
+
+                dom.addEventListener('mousedown', (e) => onDown(e.clientX));
+                window.addEventListener('mousemove', (e) => onMove(e.clientX));
+                window.addEventListener('mouseup', onUp);
+
+                dom.addEventListener('touchstart', (e) => {
+                    if (e.touches.length === 1) onDown(e.touches[0].clientX);
+                }, { passive: true });
+                window.addEventListener('touchmove', (e) => {
+                    if (e.touches.length === 1) onMove(e.touches[0].clientX);
+                }, { passive: true });
+                window.addEventListener('touchend', onUp);
+            }
+
+            bindResize() {
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+            }
+
+            // 主渲染與動畫更新迴圈
+            update(time) {
+                const t = time * 0.001;
+
+                // 1. 鏡頭平滑微幅呼吸感與拖曳插值
+                this.cameraAngleY += (this.targetCameraAngleY - this.cameraAngleY) * 0.08;
+                const autoSway = Math.sin(t * 0.6) * 0.04;
+                const angle = this.cameraAngleY + autoSway;
+                const radius = 13.8;
+                this.camera.position.x = Math.sin(angle) * radius;
+                this.camera.position.z = Math.cos(angle) * radius;
+                this.camera.position.y = 7.2 + Math.sin(t * 1.1) * 0.15;
+                this.camera.lookAt(0, 0.7, 0);
+
+                // 2. 雲朵緩慢飄動
+                this.clouds.forEach(c => {
+                    c.mesh.position.x += c.speed;
+                    if (c.mesh.position.x > 14) c.mesh.position.x = -14;
+                });
+
+                // 3. 更新數量積木/蘋果動畫
+                if (this.isMerging && this.mergeProgress < 1) {
+                    this.mergeProgress = Math.min(1, this.mergeProgress + 0.045);
+                }
+
+                this.itemMeshes.forEach((item, idx) => {
+                    // 進場彈跳縮放
+                    if (item.spawnDelay > 0) {
+                        item.spawnDelay -= 0.016;
+                    } else if (item.spawnProgress < 1) {
+                        item.spawnProgress = Math.min(1, item.spawnProgress + 0.08);
+                        // 彈性曲線
+                        const p = item.spawnProgress;
+                        const elasticScale = p === 1 ? 1 : 1 - Math.pow(2, -10 * p) * Math.cos((p * 10 - 0.75) * (2 * Math.PI) / 3);
+                        item.mesh.scale.setScalar(Math.max(0.01, elasticScale));
+                    }
+
+                    // 數一數提示跳動發光
+                    let jumpY = 0;
+                    let extraScale = 1;
+                    if (item.highlightTimer > 0) {
+                        item.highlightTimer = Math.max(0, item.highlightTimer - 0.035);
+                        jumpY = Math.sin(item.highlightTimer * Math.PI) * 0.9;
+                        extraScale = 1 + Math.sin(item.highlightTimer * Math.PI) * 0.35;
+                    }
+
+                    // 合併慶祝飛行或原地輕微漂浮
+                    if (this.isMerging) {
+                        const ease = 1 - Math.pow(1 - this.mergeProgress, 3);
+                        item.mesh.position.lerpVectors(item.basePos, item.mergeTargetPos, ease);
+                        item.mesh.position.y += Math.sin(ease * Math.PI) * 1.8 + Math.sin(t * 6 + idx) * 0.12;
+                        item.mesh.rotation.y += 0.08;
+                    } else {
+                        item.mesh.position.x = item.basePos.x;
+                        item.mesh.position.z = item.basePos.z;
+                        item.mesh.position.y = item.basePos.y + jumpY + Math.sin(t * 2.5 + idx * 0.5) * 0.04;
+                        item.mesh.rotation.y = Math.sin(t * 1.5 + idx) * 0.15;
+                    }
+
+                    if (item.spawnProgress >= 1) {
+                        item.mesh.scale.setScalar(extraScale);
+                    }
+                });
+
+                // 4. 更新慶祝彩帶粒子
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    const p = this.particles[i];
+                    p.mesh.position.add(p.vel);
+                    p.vel.y -= 0.008; // 重力
+                    p.mesh.rotation.x += p.rotSpeed.x;
+                    p.mesh.rotation.y += p.rotSpeed.y;
+                    p.mesh.rotation.z += p.rotSpeed.z;
+                    p.life -= 0.015;
+                    p.mesh.scale.setScalar(Math.max(0.01, p.life));
+
+                    if (p.life <= 0) {
+                        this.scene.remove(p.mesh);
+                        this.particles.splice(i, 1);
+                    }
+                }
+
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+
+        /**
+         * ==========================================
+         * 3. 遊戲核心邏輯與互動控制器
+         * ==========================================
+         */
+        class AdditionGameController {
+            constructor() {
+                this.world = new Game3DWorld('canvas-container');
+                
+                // 遊戲狀態
+                this.maxSumMode = 10;       // 10 (10以內和) 或 20 (20以內進階)
+                this.totalQuestions = 10;
+                this.currentQuestion = 1;
+                this.score = 0;
+                this.combo = 0;
+                this.maxCombo = 0;
+                this.numA = 1;
+                this.numB = 1;
+                this.correctAnswer = 2;
+                this.isTransitioning = false;
+                this.isCounting = false;
+                this.countTimers = [];
+
+                this.bindUIEvents();
+            }
+
+            bindUIEvents() {
+                // 開始畫面難度按鈕
+                const mode10Btn = document.getElementById('start-mode-10');
+                const mode20Btn = document.getElementById('start-mode-20');
+
+                mode10Btn.addEventListener('click', () => {
+                    sound.playPop(1);
+                    this.setDifficulty(10);
+                });
+                mode20Btn.addEventListener('click', () => {
+                    sound.playPop(2);
+                    this.setDifficulty(20);
+                });
+
+                // 開始遊戲按鈕
+                document.getElementById('start-game-btn').addEventListener('click', () => {
+                    sound.init();
+                    sound.playSuccess();
+                    document.getElementById('start-screen').classList.add('hidden');
+                    document.getElementById('math-board-container').classList.remove('hidden');
+                    document.getElementById('answer-controls').classList.remove('hidden');
+                    this.startNewGame();
+                });
+
+                // 再玩一輪按鈕
+                document.getElementById('restart-game-btn').addEventListener('click', () => {
+                    sound.playPop(2);
+                    document.getElementById('end-screen').classList.add('hidden');
+                    document.getElementById('math-board-container').classList.remove('hidden');
+                    document.getElementById('answer-controls').classList.remove('hidden');
+                    this.startNewGame();
+                });
+
+                // 頂部難度切換按鈕
+                document.getElementById('mode-toggle-btn').addEventListener('click', () => {
+                    sound.playPop(1);
+                    const nextMode = this.maxSumMode === 10 ? 20 : 10;
+                    this.setDifficulty(nextMode);
+                    if (!document.getElementById('start-screen').classList.contains('hidden')) return;
+                    this.generateQuestion();
+                });
+
+                // 物件造型切換（積木 / 蘋果）
+                document.getElementById('theme-toggle-btn').addEventListener('click', () => {
+                    sound.playPop(2);
+                    this.world.theme = this.world.theme === 'block' ? 'apple' : 'block';
+                    document.getElementById('theme-icon').textContent = this.world.theme === 'block' ? '🧱' : '🍎';
+                    document.getElementById('theme-label').textContent = this.world.theme === 'block' ? '積木' : '蘋果';
+                    if (!this.isTransitioning) {
+                        this.world.spawnQuestionItems(this.numA, this.numB);
+                    }
+                });
+
+                // 音效開關按鈕
+                document.getElementById('sound-toggle-btn').addEventListener('click', (e) => {
+                    sound.enabled = !sound.enabled;
+                    e.currentTarget.textContent = sound.enabled ? '🔊' : '🔇';
+                    if (sound.enabled) sound.playPop(3);
+                });
+
+                // 數一數提示按鈕
+                document.getElementById('count-hint-btn').addEventListener('click', () => {
+                    if (this.isTransitioning || this.isCounting) return;
+                    this.runCountHint();
+                });
+
+                // 鍵盤數字輸入支援 (0-9)
+                window.addEventListener('keydown', (e) => {
+                    if (this.isTransitioning) return;
+                    if (!document.getElementById('start-screen').classList.contains('hidden')) return;
+                    if (!document.getElementById('end-screen').classList.contains('hidden')) return;
+
+                    const keyNum = parseInt(e.key, 10);
+                    if (!isNaN(keyNum)) {
+                        const buttons = document.querySelectorAll('#options-grid button');
+                        buttons.forEach(btn => {
+                            if (parseInt(btn.dataset.value, 10) === keyNum) {
+                                btn.click();
+                            }
+                        });
+                    }
+                });
+            }
+
+            setDifficulty(maxSum) {
+                this.maxSumMode = maxSum;
+                document.getElementById('mode-label').textContent = maxSum === 10 ? '10以內和' : '20以內和';
+
+                const mode10Btn = document.getElementById('start-mode-10');
+                const mode20Btn = document.getElementById('start-mode-20');
+                if (maxSum === 10) {
+                    mode10Btn.className = 'py-2 px-3 rounded-xl font-black text-sm bg-sky-500 text-white shadow cursor-pointer transition';
+                    mode20Btn.className = 'py-2 px-3 rounded-xl font-bold text-sm bg-white text-slate-600 hover:bg-sky-100 cursor-pointer transition';
+                } else {
+                    mode20Btn.className = 'py-2 px-3 rounded-xl font-black text-sm bg-sky-500 text-white shadow cursor-pointer transition';
+                    mode10Btn.className = 'py-2 px-3 rounded-xl font-bold text-sm bg-white text-slate-600 hover:bg-sky-100 cursor-pointer transition';
+                }
+            }
+
+            startNewGame() {
+                this.currentQuestion = 1;
+                this.score = 0;
+                this.combo = 0;
+                this.maxCombo = 0;
+                this.updateHeaderUI();
+                this.generateQuestion();
+            }
+
+            updateHeaderUI() {
+                document.getElementById('question-num').textContent = this.currentQuestion;
+                document.getElementById('score-display').textContent = this.score;
+
+                const comboBadge = document.getElementById('combo-badge');
+                if (this.combo >= 2) {
+                    comboBadge.classList.remove('hidden');
+                    comboBadge.classList.add('flex');
+                    document.getElementById('combo-count').textContent = this.combo;
+                } else {
+                    comboBadge.classList.add('hidden');
+                    comboBadge.classList.remove('flex');
+                }
+            }
+
+            clearCountTimers() {
+                this.countTimers.forEach(id => clearTimeout(id));
+                this.countTimers = [];
+                this.isCounting = false;
+                document.getElementById('counting-bubble').classList.add('hidden');
+            }
+
+            // 產生新題目
+            generateQuestion() {
+                this.clearCountTimers();
+                this.isTransitioning = false;
+
+                if (this.maxSumMode === 10) {
+                    // 兩個加數皆為 1~9，且總和不超過 10
+                    this.numA = Math.floor(Math.random() * 9) + 1; // 1 ~ 9
+                    const maxB = 10 - this.numA;
+                    this.numB = Math.floor(Math.random() * maxB) + 1; // 1 ~ (10 - numA)
+                } else {
+                    // 20以內進階模式：加數 1~10
+                    this.numA = Math.floor(Math.random() * 10) + 1;
+                    this.numB = Math.floor(Math.random() * 10) + 1;
+                }
+
+                this.correctAnswer = this.numA + this.numB;
+
+                // 更新算式看板
+                document.getElementById('num-a').textContent = this.numA;
+                document.getElementById('num-b').textContent = this.numB;
+                const slot = document.getElementById('answer-slot');
+                slot.textContent = '?';
+                slot.className = 'w-14 h-14 sm:w-20 sm:h-20 rounded-2xl bg-amber-100 border-4 border-dashed border-amber-400 text-amber-500 flex items-center justify-center';
+
+                // 隱藏提示訊息
+                this.hideFeedback();
+
+                // 生成 3D 物件
+                this.world.spawnQuestionItems(this.numA, this.numB);
+                sound.playPop(0);
+
+                // 朗讀題目
+                setTimeout(() => {
+                    sound.speak(`${this.numA} 加 ${this.numB} 等於多少？`);
+                }, 250);
+
+                // 生成 4 個選項按鈕
+                this.renderOptionButtons();
+            }
+
+            renderOptionButtons() {
+                const optionsSet = new Set([this.correctAnswer]);
+                const maxOption = this.maxSumMode === 10 ? 10 : 20;
+
+                while (optionsSet.size < 4) {
+                    // 優先產生接近正確答案的干擾項，增加學習辨識度
+                    const offset = Math.floor(Math.random() * 5) - 2; // -2 ~ +2
+                    let candidate = this.correctAnswer + offset;
+                    if (candidate < 2 || candidate > maxOption || candidate === this.correctAnswer) {
+                        candidate = Math.floor(Math.random() * (maxOption - 1)) + 2;
+                    }
+                    optionsSet.add(candidate);
+                }
+
+                // 洗牌打亂順序
+                const options = Array.from(optionsSet).sort(() => Math.random() - 0.5);
+                const grid = document.getElementById('options-grid');
+                grid.innerHTML = '';
+
+                const btnStyles = ['btn-blue', 'btn-green', 'btn-orange', 'btn-purple'];
+
+                options.forEach((val, idx) => {
+                    const btn = document.createElement('button');
+                    btn.className = `btn-3d ${btnStyles[idx % btnStyles.length]} py-3.5 sm:py-5 text-3xl sm:text-5xl cursor-pointer`;
+                    btn.textContent = val;
+                    btn.dataset.value = val;
+
+                    btn.addEventListener('click', () => this.handleAnswerClick(val, btn));
+                    grid.appendChild(btn);
+                });
+            }
+
+            // 「數一數提示」功能：依序跳動每個 3D 物件並報數
+            runCountHint() {
+                this.isCounting = true;
+                const total = this.numA + this.numB;
+                const bubble = document.getElementById('counting-bubble');
+                const countText = document.getElementById('current-count-num');
+                bubble.classList.remove('hidden');
+
+                for (let i = 0; i < total; i++) {
+                    const timerId = setTimeout(() => {
+                        const currentNum = i + 1;
+                        countText.textContent = currentNum;
+                        this.world.highlightItem(i);
+                        sound.playCount(currentNum);
+
+                        if (currentNum === total) {
+                            const endTimer = setTimeout(() => {
+                                this.isCounting = false;
+                            }, 600);
+                            this.countTimers.push(endTimer);
+                        }
+                    }, i * 520);
+                    this.countTimers.push(timerId);
+                }
+            }
+
+            showFeedback(text, isSuccess = false) {
+                const toast = document.getElementById('feedback-text');
+                toast.textContent = text;
+                toast.className = isSuccess
+                    ? 'px-5 py-1.5 rounded-full text-sm sm:text-base font-black text-white bg-emerald-500 shadow-lg opacity-100 transition-opacity duration-200'
+                    : 'px-5 py-1.5 rounded-full text-sm sm:text-base font-black text-white bg-rose-500/90 shadow-lg opacity-100 transition-opacity duration-200';
+            }
+
+            hideFeedback() {
+                const toast = document.getElementById('feedback-text');
+                toast.classList.remove('opacity-100');
+                toast.classList.add('opacity-0');
+            }
+
+            // 處理答題點擊
+            handleAnswerClick(selectedValue, btnElement) {
+                if (this.isTransitioning) return;
+
+                if (selectedValue === this.correctAnswer) {
+                    // ===== 答對了！ =====
+                    this.isTransitioning = true;
+                    this.clearCountTimers();
+
+                    sound.playSuccess();
+                    setTimeout(() => {
+                        sound.speak(`答對了！${this.numA} 加 ${this.numB} 等於 ${this.correctAnswer}`);
+                    }, 300);
+
+                    // 更新分數與連勝
+                    this.combo++;
+                    if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+                    const bonus = this.combo >= 3 ? 15 : 10;
+                    this.score += bonus;
+                    this.updateHeaderUI();
+
+                    // 更新算式格子樣式
+                    const slot = document.getElementById('answer-slot');
+                    slot.textContent = this.correctAnswer;
+                    slot.className = 'w-14 h-14 sm:w-20 sm:h-20 rounded-2xl bg-emerald-500 text-white border-4 border-emerald-300 flex items-center justify-center animate-pop shadow-lg';
+
+                    btnElement.classList.add('animate-pop');
+                    this.showFeedback(`🎉 太棒了！答對了！(+${bonus} 分)`, true);
+
+                    // 觸發 3D 物件飛向中央合併與彩帶噴發
+                    this.world.triggerMergeCelebration();
+
+                    // 進入下一題或結算畫面
+                    setTimeout(() => {
+                        if (this.currentQuestion < this.totalQuestions) {
+                            this.currentQuestion++;
+                            this.updateHeaderUI();
+                            this.generateQuestion();
+                        } else {
+                            this.showVictoryScreen();
+                        }
+                    }, 2100);
+
+                } else {
+                    // ===== 答錯了（鼓勵再試一次，不扣分） =====
+                    this.combo = 0;
+                    this.updateHeaderUI();
+                    sound.playGentleWrong();
+
+                    btnElement.classList.remove('animate-shake');
+                    void btnElement.offsetWidth; // 強制重繪以重新觸發動畫
+                    btnElement.classList.add('animate-shake');
+
+                    this.showFeedback('🤔 差一點點喔！點「數一數提示」再試一次吧！', false);
+                }
+            }
+
+            // 顯示過關結算畫面
+            showVictoryScreen() {
+                sound.playVictory();
+                sound.speak('恭喜你闖關成功，太厲害了！');
+
+                document.getElementById('math-board-container').classList.add('hidden');
+                document.getElementById('answer-controls').classList.add('hidden');
+                document.getElementById('end-screen').classList.remove('hidden');
+
+                document.getElementById('final-score').textContent = this.score;
+                document.getElementById('final-max-combo').textContent = this.maxCombo;
+
+                // 3D 場景中央持續放煙火彩帶
+                this.world.spawnConfetti(0, 2.5, 0);
+                setTimeout(() => this.world.spawnConfetti(-2.5, 3, 1), 400);
+                setTimeout(() => this.world.spawnConfetti(2.5, 3, 1), 800);
+            }
+        }
+
+        // 啟動遊戲與 3D 動畫迴圈
+        window.onload = function () {
+            const game = new AdditionGameController();
+
+            function animate(time) {
+                requestAnimationFrame(animate);
+                game.world.update(time);
+            }
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
